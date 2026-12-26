@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>きょうの目標カード</title>
+<style>
+  :root {
+    --bg: #d9ebe4;
+    --card: #fbfdfc;
+    --ink: #17382f;
+    --sub: #4d6b62;
+    --line: #a9cabf;
+    --green: #17694f;
+    --stamp: #d03a2b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 48px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "BIZ UDPGothic", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 560px; margin: 0 auto; display: grid; gap: 20px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0; }
+  h2 { font-size: 17px; margin: 0; }
+  p { margin: 0; }
+  .sub { color: var(--sub); font-size: 14px; }
+  .coins { text-align: right; white-space: nowrap; }
+  .coins strong { font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+  section { background: var(--card); border: 2px solid var(--green); border-radius: 10px; padding: 18px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+
+  #stamps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); border: 1px solid var(--line); }
+  #stamps li { position: relative; text-align: center; padding: 6px 0; font-size: 12px; color: var(--sub); border-left: 1px solid var(--line); }
+  #stamps li:first-child { border-left: 0; }
+  #stamps li.next { background: #e6f3ee; color: var(--ink); font-weight: 700; }
+  .slot { height: 46px; display: grid; place-items: center; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .mark {
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 2px solid var(--stamp); color: var(--stamp);
+    display: grid; place-items: center;
+    font-size: 13px; font-weight: 700; transform: rotate(-12deg);
+  }
+  .mark.new { animation: press .35s ease-out; }
+  @keyframes press { from { transform: rotate(-12deg) scale(2.2); opacity: 0; } }
+
+  form { display: flex; gap: 8px; }
+  input[type=text] {
+    flex: 1; min-width: 0; font: inherit; color: inherit; background: #fff;
+    padding: 10px 12px; border: 1px solid var(--sub); border-radius: 6px;
+  }
+  button { font: inherit; cursor: pointer; border-radius: 6px; min-height: 44px; padding: 8px 16px; }
+  .primary { background: var(--green); color: #fff; border: 0; font-weight: 700; }
+  .primary:hover { background: #0f5440; }
+  .plain { background: none; border: 1px solid var(--line); color: var(--ink); }
+  .plain:hover { background: #e6f3ee; }
+  :focus-visible { outline: 3px solid #1b6fc2; outline-offset: 2px; }
+
+  #goals { list-style: none; margin: 0; padding: 0; }
+  #goals li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+  #goals label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 11px 0; cursor: pointer; overflow-wrap: anywhere; }
+  #goals label span { min-width: 0; }
+  #goals input { width: 22px; height: 22px; flex: none; accent-color: var(--green); }
+  #goals .done span { color: var(--sub); text-decoration: line-through; }
+  #goals button { border: 0; font-size: 14px; color: var(--sub); padding: 8px; }
+  #empty { padding: 4px 0 14px; }
+  #empty button { margin-top: 10px; }
+  #form { margin-top: 14px; }
+
+  #claim { width: 100%; margin-top: 16px; min-height: 54px; font-size: 18px; background: var(--stamp); color: #fff; border: 0; font-weight: 700; }
+  #claim:hover:enabled { background: #ae2b1e; }
+  #claim:disabled { background: #e3ebe8; color: var(--sub); cursor: default; }
+  #status { margin-top: 10px; text-align: center; }
+  #error { color: #a32417; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .mark.new { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="sub" id="date"></p>
+      <h1>きょうの目標カード</h1>
+    </div>
+    <p class="coins"><strong id="coins">0</strong> コイン</p>
+  </header>
+
+  <p id="error" role="alert" hidden>このブラウザの設定では記録を保存できません。ページを閉じると内容が消えます。</p>
+
+  <section aria-labelledby="card-title">
+    <div class="head">
+      <h2 id="card-title">ログインボーナス</h2>
+      <p class="sub" id="streak"></p>
+    </div>
+    <ol id="stamps"></ol>
+  </section>
+
+  <section aria-labelledby="goal-title">
+    <div class="head">
+      <h2 id="goal-title">きょうの目標</h2>
+      <p class="sub" id="progress"></p>
+    </div>
+    <div id="empty">
+      <p class="sub">まだ目標がありません。きょうやることを1つ決めましょう。</p>
+      <button type="button" class="plain" id="copy">前回の目標をもう一度使う</button>
+    </div>
+    <ul id="goals"></ul>
+    <form id="form">
+      <input type="text" id="text" maxlength="60" autocomplete="off" aria-label="新しい目標" placeholder="例：本を10ページ読む">
+      <button class="primary">追加</button>
+    </form>
+    <button type="button" id="claim"></button>
+    <p class="sub" id="status" role="status"></p>
+  </section>
+</main>
+
+<script>
+// ===== 設定：ここを変えるとルールが変わります =====
+const BONUS = [10, 20, 30, 40, 50, 60, 100]; // 1日目〜7日目のコイン。8日目は1日目に戻る
+const MAX_GOALS = 5;                         // 1日に設定できる目標の数
+
+const KEY = "goal-bonus-app";
+const $ = id => document.getElementById(id);
+
+// ===== 日付 =====
+function dateKey(offset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map(n => String(n).padStart(2, "0")).join("-");
+}
+
+// ===== データの保存と読み込み =====
+function load() {
+  const initial = { coins: 0, streak: 0, lastClaim: "", date: dateKey(), goals: [], previous: [] };
+  try {
+    return { ...initial, ...JSON.parse(localStorage.getItem(KEY)) };
+  } catch {
+    return initial;
+  }
+}
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    $("error").hidden = false;
+  }
+}
+let state = load();
+
+// 日付が変わっていたら、目標を空にして新しい日を始める
+function startNewDay() {
+  if (state.date === dateKey()) return false;
+  if (state.goals.length) state.previous = state.goals.map(g => g.text);
+  state.goals = [];
+  state.date = dateKey();
+  save();
+  return true;
+}
+
+// ===== ルール =====
+const claimed = () => state.lastClaim === dateKey();
+// 昨日か今日に受け取っていれば連続中。それ以外は0に戻る
+const streak = () => claimed() || state.lastClaim === dateKey(-1) ? state.streak : 0;
+const allDone = () => state.goals.length > 0 && state.goals.every(g => g.done);
+
+// ===== 画面の表示 =====
+function render(justClaimed = false) {
+  const days = streak();
+  const today = claimed() ? days : days + 1;   // 今日が連続何日目か
+  const position = (today - 1) % 7;            // カードの何番目か
+  const doneCount = state.goals.filter(g => g.done).length;
+  const left = state.goals.length - doneCount;
+
+  $("date").textContent = new Date().toLocaleDateString("ja-JP", { month: "long", day: "numeric", weekday: "long" });
+  $("coins").textContent = state.coins.toLocaleString();
+  $("streak").textContent = days ? `${days}日連続` : "きょうから1日目";
+  $("progress").textContent = state.goals.length ? `${doneCount} / ${state.goals.length} 達成` : "";
+
+  $("stamps").replaceChildren(...BONUS.map((coins, i) => {
+    const li = document.createElement("li");
+    const slot = document.createElement("div");
+    const stamped = i < position || (i === position && claimed());
+    slot.className = "slot";
+    if (stamped) {
+      const mark = document.createElement("span");
+      mark.className = "mark" + (justClaimed && i === position ? " new" : "");
+      mark.textContent = "達成";
+      slot.append(mark);
+    } else {
+      slot.textContent = `+${coins}`;
+    }
+    if (i === position && !claimed()) li.className = "next";
+    li.append(`${i + 1}日目`, slot);
+    return li;
+  }));
+
+  $("goals").replaceChildren(...state.goals.map(goal => {
+    const li = document.createElement("li");
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    const text = document.createElement("span");
+    box.type = "checkbox";
+    box.id = goal.id;
+    box.checked = goal.done;
+    box.disabled = claimed();
+    box.onchange = () => {
+      if (refreshDay()) return;
+      goal.done = box.checked;
+      save();
+      render();
+      $(goal.id).focus();
+    };
+    text.textContent = goal.text;
+    label.className = goal.done ? "done" : "";
+    label.append(box, text);
+    li.append(label);
+    if (!claimed()) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "plain";
+      del.textContent = "削除";
+      del.setAttribute("aria-label", `「${goal.text}」を削除`);
+      del.onclick = () => {
+        if (refreshDay()) return;
+        state.goals = state.goals.filter(g => g !== goal);
+        save();
+        render();
+        $("text").focus();
+      };
+      li.append(del);
+    }
+    return li;
+  }));
+
+  $("empty").hidden = state.goals.length > 0;
+  $("copy").hidden = state.previous.length === 0;
+  $("form").hidden = claimed() || state.goals.length >= MAX_GOALS;
+
+  const bonus = BONUS[position];
+  $("claim").disabled = claimed() || !allDone();
+  $("claim").textContent = claimed() ? "きょうのボーナスは受け取り済み" : `ボーナス ${bonus}コインを受け取る`;
+  $("status").textContent =
+    claimed() ? `${bonus}コイン獲得しました。あしたは ${BONUS[(position + 1) % 7]}コインです。`
+    : allDone() ? "全部達成しました！ボーナスを受け取れます。"
+    : left ? `あと${left}つ達成すると受け取れます。`
+    : "目標を決めて達成すると受け取れます。";
+}
+
+// 開いたまま日付をまたいだときの更新。新しい日になったら true
+function refreshDay() {
+  if (!startNewDay()) return false;
+  render();
+  return true;
+}
+
+// ===== 操作 =====
+const newGoal = text => ({ id: "g" + Math.random().toString(36).slice(2), text, done: false });
+
+$("form").onsubmit = event => {
+  event.preventDefault();
+  refreshDay();
+  const text = $("text").value.trim();
+  if (!text || claimed() || state.goals.length >= MAX_GOALS) return;
+  state.goals.push(newGoal(text));
+  $("text").value = "";
+  save();
+  render();
+};
+
+$("copy").onclick = () => {
+  refreshDay();
+  state.goals = state.previous.slice(0, MAX_GOALS).map(newGoal);
+  save();
+  render();
+};
+
+$("claim").onclick = () => {
+  if (refreshDay() || claimed() || !allDone()) return;
+  const days = streak() + 1;
+  state.coins += BONUS[(days - 1) % 7];
+  state.streak = days;
+  state.lastClaim = dateKey();
+  save();
+  render(true);
+};
+
+// 別のタブでの変更を反映する
+addEventListener("storage", () => { state = load(); startNewDay(); render(); });
+document.addEventListener("visibilitychange", refreshDay);
+setInterval(refreshDay, 30000);
+
+startNewDay();
+render();
+</script>
+</body>
+</html>

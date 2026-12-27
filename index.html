@@ -76,9 +76,30 @@
   #claim:hover:enabled { background: #ae2b1e; }
   #claim:disabled { background: #e3ebe8; color: var(--sub); cursor: default; }
   #status { margin-top: 10px; text-align: center; }
+
+  #stage { height: 210px; border-radius: 8px; background: #e6f3ee; display: grid; place-items: center; align-content: center; text-align: center; }
+  #stage svg { width: 140px; height: 150px; }
+  #stage strong { font-size: 18px; line-height: 1.4; }
+  .capsule {
+    width: 96px; height: 96px; border-radius: 50%; border: 3px solid var(--ink);
+    background: linear-gradient(var(--stamp) 0 47%, var(--ink) 47% 50%, #fff 50%);
+  }
+  .capsule.spin { animation: shake .3s ease-in-out infinite; }
+  @keyframes shake { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg) translateY(-8px); } }
+  .pop { animation: pop .35s ease-out; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  #spin { width: 100%; margin-top: 14px; min-height: 54px; font-size: 18px; }
+  #spin:disabled { background: #e3ebe8; color: var(--sub); cursor: default; }
+  #gacha-status, #odds { margin-top: 10px; text-align: center; }
+  #book { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 8px; }
+  #book li { text-align: center; font-size: 13px; line-height: 1.4; min-width: 0; }
+  #book svg { display: block; width: 100%; height: 84px; }
+  #book .unknown { color: var(--sub); }
+  #book .unknown svg { filter: brightness(0); opacity: .13; }
+  #book small { display: block; font-size: 12px; color: var(--sub); }
   #error { color: #a32417; }
   [hidden] { display: none !important; }
-  @media (prefers-reduced-motion: reduce) { .mark.new { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .mark.new, .capsule.spin, .pop { animation: none; } }
 </style>
 </head>
 <body>
@@ -118,12 +139,52 @@
     <button type="button" id="claim"></button>
     <p class="sub" id="status" role="status"></p>
   </section>
+
+  <section aria-labelledby="gacha-title">
+    <div class="head">
+      <h2 id="gacha-title">ぬいぐるみガチャ</h2>
+      <p class="sub" id="wallet"></p>
+    </div>
+    <div id="stage"><div class="capsule"></div></div>
+    <button type="button" class="primary" id="spin"></button>
+    <p class="sub" id="gacha-status" role="status"></p>
+    <p class="sub" id="odds"></p>
+  </section>
+
+  <section aria-labelledby="book-title">
+    <div class="head">
+      <h2 id="book-title">ぬいぐるみ図鑑</h2>
+      <p class="sub" id="book-count"></p>
+    </div>
+    <ul id="book"></ul>
+  </section>
 </main>
 
 <script>
 // ===== 設定：ここを変えるとルールが変わります =====
 const BONUS = [10, 20, 30, 40, 50, 60, 100]; // 1日目〜7日目のコイン。8日目は1日目に戻る
 const MAX_GOALS = 5;                         // 1日に設定できる目標の数
+const GACHA_COST = 10;                       // ガチャ1回のコイン
+const RARITY = {                             // rate は出る確率（%）。合計を100にする
+  n:  { name: "ノーマル", rate: 70 },
+  r:  { name: "レア", rate: 25 },
+  sr: { name: "スーパーレア", rate: 5 },
+};
+// color: 体の色、light: おなかや耳の内側の色、ears: 耳の形
+const PLUSHES = [
+  { id: "bear",    name: "くま",       rarity: "n",  color: "#b87b4b", light: "#f0d3b0", ears: "round" },
+  { id: "rabbit",  name: "うさぎ",     rarity: "n",  color: "#f3b9c6", light: "#fff0f3", ears: "long" },
+  { id: "cat",     name: "ねこ",       rarity: "n",  color: "#f0a24a", light: "#ffe7c4", ears: "point" },
+  { id: "dog",     name: "いぬ",       rarity: "n",  color: "#e2c08d", light: "#fff4de", ears: "flop" },
+  { id: "chick",   name: "ひよこ",     rarity: "n",  color: "#f8d548", light: "#fff2b0", ears: "tuft" },
+  { id: "frog",    name: "かえる",     rarity: "n",  color: "#7dbb52", light: "#e4f3c8", ears: "frog" },
+  { id: "panda",   name: "パンダ",     rarity: "r",  color: "#f7f7f4", light: "#ffffff", ears: "round", limbs: "#3a3d42" },
+  { id: "penguin", name: "ペンギン",   rarity: "r",  color: "#4a6a94", light: "#ffffff", ears: "none" },
+  { id: "koala",   name: "コアラ",     rarity: "r",  color: "#9ba6b3", light: "#e6eaef", ears: "big" },
+  { id: "sheep",   name: "ひつじ",     rarity: "r",  color: "#fbf4e6", light: "#ffffff", ears: "wool", limbs: "#8a705f" },
+  { id: "lion",    name: "ライオン",   rarity: "sr", color: "#f2bd55", light: "#ffebbd", ears: "mane" },
+  { id: "unicorn", name: "ユニコーン", rarity: "sr", color: "#f4efff", light: "#ffffff", ears: "horn", limbs: "#b79ae6" },
+];
 
 const KEY = "goal-bonus-app";
 const $ = id => document.getElementById(id);
@@ -138,7 +199,7 @@ function dateKey(offset = 0) {
 
 // ===== データの保存と読み込み =====
 function load() {
-  const initial = { coins: 0, streak: 0, lastClaim: "", date: dateKey(), goals: [], previous: [] };
+  const initial = { coins: 0, streak: 0, lastClaim: "", date: dateKey(), goals: [], previous: [], plushes: {} };
   try {
     return { ...initial, ...JSON.parse(localStorage.getItem(KEY)) };
   } catch {
@@ -251,7 +312,117 @@ function render(justClaimed = false) {
     : allDone() ? "全部達成しました！ボーナスを受け取れます。"
     : left ? `あと${left}つ達成すると受け取れます。`
     : "目標を決めて達成すると受け取れます。";
+
+  renderGacha();
 }
+
+// ===== ぬいぐるみの絵 =====
+function drawPlush({ id, color, light, ears, limbs = color }) {
+  const line = `stroke="#4b3a35" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"`;
+  const circle = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${line}/>`;
+  const oval = (x, y, rx, ry, fill, turn = 0) =>
+    `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${line} transform="rotate(${turn} ${x} ${y})"/>`;
+  const shape = (d, fill) => `<path d="${d}" fill="${fill}" ${line}/>`;
+  const ring = (n, radius, r, fill) => Array.from({ length: n }, (_, i) => {
+    const a = i / n * Math.PI * 2;
+    return circle((50 + Math.cos(a) * radius).toFixed(1), (36 + Math.sin(a) * radius).toFixed(1), r, fill);
+  }).join("");
+  const points = shape("M25 30 L24 5 L46 14Z", color) + shape("M75 30 L76 5 L54 14Z", color);
+
+  const behind = {
+    round: circle(29, 17, 10, limbs) + circle(71, 17, 10, limbs),
+    long: oval(39, 2, 7, 19, color, -8) + oval(61, 2, 7, 19, color, 8) + oval(39, 3, 3, 12, light, -8) + oval(61, 3, 3, 12, light, 8),
+    point: points,
+    big: circle(22, 25, 14, color) + circle(78, 25, 14, color) + circle(22, 25, 8, light) + circle(78, 25, 8, light),
+    tuft: shape("M50 14 Q38 6 42 -2 Q48 0 50 6 Q53 -4 60 -2 Q62 6 50 14Z", color),
+    wool: ring(11, 24, 9, color) + oval(20, 38, 9, 5, limbs, -20) + oval(80, 38, 9, 5, limbs, 20),
+    mane: ring(14, 26, 9, "#b8642c"),
+    horn: points + shape("M44 14 L50 -12 L56 14Z", "#f6c945") + circle(72, 22, 9, "#f5a3c7") + circle(78, 36, 9, "#9fd0f2") + circle(76, 50, 8, "#c3a5ee"),
+  }[ears] || "";
+  const front = {
+    flop: oval(25, 38, 8, 17, "#a8773f", 12) + oval(75, 38, 8, 17, "#a8773f", -12),
+    frog: circle(35, 14, 10, color) + circle(65, 14, 10, color),
+    wool: circle(40, 16, 8, color) + circle(50, 13, 9, color) + circle(60, 16, 8, color),
+    horn: circle(44, 15, 6, "#f5a3c7") + circle(55, 14, 6, "#9fd0f2"),
+  }[ears] || "";
+
+  const eyeY = ears === "frog" ? 14 : 37;
+  const eyeX = ears === "frog" ? 15 : 11;
+  const eye = x => `<circle cx="${x}" cy="${eyeY}" r="3.4" fill="#2c2422"/><circle cx="${x + 1}" cy="${eyeY - 1.2}" r="1.1" fill="#fff"/>`;
+  const patches = id === "panda" ? `<ellipse cx="38" cy="38" rx="7" ry="8.5" fill="${limbs}" transform="rotate(20 38 38)"/><ellipse cx="62" cy="38" rx="7" ry="8.5" fill="${limbs}" transform="rotate(-20 62 38)"/>`
+    : id === "penguin" ? `<ellipse cx="41" cy="40" rx="12" ry="14" fill="#fff"/><ellipse cx="59" cy="40" rx="12" ry="14" fill="#fff"/>` : "";
+  const beak = id === "chick" || id === "penguin";
+  const mouth = beak ? shape("M43 44 Q50 39 57 44 Q50 52 43 44Z", "#f08a32")
+    : id === "frog" ? `<path d="M37 40 Q50 52 63 40" fill="none" ${line}/>`
+    : (id === "koala" ? oval(50, 42, 5, 7, "#4a4f58") : `<ellipse cx="50" cy="43" rx="3.6" ry="2.6" fill="#4b3a35"/>`)
+      + `<path d="M44 49 Q47 53 50 49 Q53 53 56 49" fill="none" ${line}/>`;
+  const whiskers = id === "cat" ? `<path d="M22 42 L31 44 M22 49 L31 48 M78 42 L69 44 M78 49 L69 48" ${line}/>` : "";
+  const feet = beak ? "#f08a32" : limbs;
+  const face = ears === "wool" ? "#d9bfa8" : color;
+
+  return `<svg viewBox="0 -18 100 120" aria-hidden="true">`
+    + behind
+    + oval(26, 70, 8, 14, limbs, 32) + oval(74, 70, 8, 14, limbs, -32)
+    + oval(50, 77, 23, 21, color)
+    + `<ellipse cx="50" cy="79" rx="14" ry="15" fill="${light}"/>`
+    + `<path d="M50 66 V92" stroke="#4b3a35" stroke-width="1.2" stroke-dasharray="3 3" opacity=".55"/>`
+    + oval(33, 94, 10, 6.5, feet) + oval(67, 94, 10, 6.5, feet)
+    + oval(50, 37, 28, 24, face)
+    + front + patches + eye(50 - eyeX) + eye(50 + eyeX)
+    + `<ellipse cx="31" cy="46" rx="4.5" ry="3" fill="#f07f86" opacity=".6"/><ellipse cx="69" cy="46" rx="4.5" ry="3" fill="#f07f86" opacity=".6"/>`
+    + mouth + whiskers + `</svg>`;
+}
+
+// ===== ガチャ =====
+let spinning = false;
+
+// レア度を確率で決めてから、その中の1つを同じ確率で選ぶ
+function drawLot() {
+  let roll = Math.random() * 100;
+  const rarity = Object.keys(RARITY).find(key => (roll -= RARITY[key].rate) < 0) || "n";
+  const pool = PLUSHES.filter(p => p.rarity === rarity);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function renderGacha() {
+  const short = GACHA_COST - state.coins;
+  $("wallet").textContent = `所持 ${state.coins.toLocaleString()}コイン`;
+  $("spin").disabled = spinning || short > 0;
+  $("spin").textContent = spinning ? "まわしています…"
+    : short > 0 ? `あと${short}コインでまわせます`
+    : `${GACHA_COST}コインで1回まわす`;
+  $("odds").textContent = "確率：" + Object.values(RARITY).map(r => `${r.name} ${r.rate}%`).join("、");
+  if (spinning) return; // 結果が出る前に図鑑でネタバレしない
+
+  const owned = PLUSHES.filter(p => state.plushes[p.id]);
+  $("book-count").textContent = `${owned.length} / ${PLUSHES.length} 種類`;
+  $("book").innerHTML = PLUSHES.map(p => {
+    const count = state.plushes[p.id];
+    return `<li class="${count ? "" : "unknown"}">${drawPlush(p)}${count ? `${p.name} ×${count}` : "？？？"}<small>${RARITY[p.rarity].name}</small></li>`;
+  }).join("");
+}
+
+$("spin").onclick = () => {
+  if (spinning || state.coins < GACHA_COST) return;
+  const plush = drawLot();
+  const isNew = !state.plushes[plush.id];
+  // 途中で閉じても損しないように、演出の前に結果を保存する
+  state.coins -= GACHA_COST;
+  state.plushes[plush.id] = (state.plushes[plush.id] || 0) + 1;
+  save();
+  spinning = true;
+  $("stage").innerHTML = `<div class="capsule spin"></div>`;
+  $("gacha-status").textContent = "";
+  render();
+
+  setTimeout(() => {
+    spinning = false;
+    $("stage").innerHTML = `<div class="pop">${drawPlush(plush)}<br><strong>${plush.name}</strong></div>`;
+    $("gacha-status").textContent = `${RARITY[plush.rarity].name}の「${plush.name}」${isNew ? "が新しく仲間入りしました！" : `が来ました。これで${state.plushes[plush.id]}個目です。`}`;
+    render();
+    $("spin").focus({ preventScroll: true });
+  }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200);
+};
 
 // 開いたまま日付をまたいだときの更新。新しい日になったら true
 function refreshDay() {
